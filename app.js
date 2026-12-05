@@ -39,6 +39,13 @@ const keys = {};
 const parts = [];
 const rings = [];
 let goal = -1;
+let shk = 0, bgc = null, sunG = null, lowFx = false, fxq = 1, slow = 0, errOnce = false, mmT = 0, lastNear = -1, lastTarget = null;
+const glowG = [];
+const BFC = ['#ff6f91', '#ffd23f', '#c77dff', '#fff', '#ff9ecb'];
+const bflies = [...Array(5)].map((_, i) => ({ x: 200 + i * 230, y: 150 + (i * 173) % 600, a: i * 1.9, c: BFC[i] }));
+const fq = n => Math.max(1, Math.round(n * (lowFx ? .4 : fxq)));
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+const onPath = (x, y) => PATHS.some(p => x > p.x - 2 && x < p.x + p.w + 2 && y > p.y - 2 && y < p.y + p.h + 2);
 const flies = [...Array(16)].map((_, i) => ({ x: (i * 211 + 90) % W, y: (i * 137 + 60) % H, p: i * 1.7 }));
 const hens = [{ x: 380, y: 760 }, { x: 560, y: 620 }, { x: 760, y: 700 }].map(h => ({ ...h, vx: 0, vy: 0, t: 0, f: 1 }));
 const leaves = [...Array(12)].map((_, i) => ({ x: i * 53 % 400, y: i * 37 % 300, v: 10 + i % 4 * 5 }));
@@ -50,6 +57,7 @@ const li = a => a.map(x => `<li>${x}</li>`).join('');
 const gold = d => d * 150 + (d === 5 ? 250 : 0);
 const hearts = d => [...Array(5)].map((_, i) => `<span class="${i < d ? '' : 'off'}">♥</span>`).join('');
 const sky = x => `--sk:${SKY[x]};--sx:${8 + x * 17}%;--sy:${78 - x * 13}px;--dk:${DARK[x]}`;
+function pushP(o) { if (parts.length < (lowFx ? 120 : 320)) parts.push(o); }
 const isTouch = () => (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches) || 'ontouchstart' in window;
 
 function rects(rows, u, c) {
@@ -74,7 +82,8 @@ function ambient() {
 function beep(f, type = 'square', dur = .15, vol = .05) {
   if (mute) return;
   try {
-    ac = ac || new AudioContext();
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.value = f; g.gain.value = vol;
     o.connect(g); g.connect(ac.destination); o.start();
@@ -83,6 +92,7 @@ function beep(f, type = 'square', dur = .15, vol = .05) {
   } catch (e) {}
 }
 const jingle = n => n.forEach((f, i) => setTimeout(() => beep(f, 'triangle', .24, .07), i * 100));
+const STEP = isTouch() ? 2 : 1;
 function toggleMute(b) { mute = !mute; b.textContent = mute ? '🔇' : '🔊'; beep(660); }
 
 function plant(s, m, cls = '') {
@@ -124,7 +134,7 @@ function type(el) {
   clearInterval(tw);
   tw = setInterval(() => {
     if (i >= n.length) { clearInterval(tw); return; }
-    n[i].textContent = t[i].slice(0, ++j);
+    j += STEP; n[i].textContent = t[i].slice(0, j);
     if (j >= t[i].length) { i++; j = 0; }
   }, 16);
   el.onclick = () => { clearInterval(tw); n.forEach((x, k) => x.textContent = t[k]); };
@@ -133,6 +143,7 @@ function type(el) {
 function fx(ch, n, cls, c, cx = 50, sp = 45, off = 0) {
   const l = document.querySelector('.fx');
   if (!l) return;
+  if (n > 1) n = fq(n);
   for (let i = 0; i < n; i++) {
     const s = document.createElement('span');
     s.textContent = Array.isArray(ch) ? ch[Math.random() * ch.length | 0] : ch;
@@ -168,8 +179,8 @@ function popup(html, cls, host) {
 
 function effect(i) {
   const m = MEMBERS[cur], fm = document.querySelector('.farmer'), sc = document.querySelector('.scene'), c = m.color;
-  fm.classList.add('act');
-  fm.onanimationend = () => fm.classList.remove('act');
+  fm.classList.add('doing');
+  fm.onanimationend = () => fm.classList.remove('doing');
   add('swing', STEPS[i].tool);
   if (i === 0) {
     add('rain'); add('ripple');
@@ -191,6 +202,7 @@ function effect(i) {
     add('flash', '', `--c:${c}`); add('ring'); add('ring ring2', '', `--c:${c}`);
     fx('■', 36, 'burst', c); fx('✺', 10, 'burst', '#ffd23f'); fx('✿', 10, 'burst');
     fx(['✿', '❀'], 16, 'petal', c, 50, 45);
+    fx('🦋', 3, 'flyby');
     sc.classList.add('shake');
     setTimeout(() => sc.classList.remove('shake'), 700);
     jingle([523, 659, 784, 1047]);
@@ -199,6 +211,7 @@ function effect(i) {
     fx('❤', 10, 'rise', '#e03c4a'); fx('★', 10, 'rise', '#ffd23f');
     fx('■', 44, 'confetti', [c, '#ffd23f', '#fff', '#4aa8e0', '#7bdc5a'], 50, 48);
     fx('✦', 14, 'spark', '#fff3a0', 50, 28);
+    add('rainbow'); fx('🦋', 4, 'flyby');
     add('flash', '', `--c:${c}`);
     jingle([659, 784, 988, 1319]);
     popup('Fully bloomed!<br>Bonus +250g', 'toast');
@@ -214,12 +227,24 @@ function topbar(extra = '') {
   return `<div class="hud"><button class="btn" onclick="start()" aria-label="Menu">⌂<span class="lb"> Menu</span></button>${sw}<button class="btn" onclick="toggleMute(this)" aria-label="Toggle sound">${mute ? '🔇' : '🔊'}</button>${extra}</div>`;
 }
 
+function pop(e, c) {
+  for (let i = 0; i < 6; i++) {
+    const s = document.createElement('span');
+    s.className = 'pop'; s.textContent = i % 2 ? '♥' : '✿';
+    s.style.cssText = `left:${e.clientX}px;top:${e.clientY}px;color:${c};--dx:${(Math.random() - .5) * 120}px;--dy:${-40 - Math.random() * 70}px`;
+    s.onanimationend = () => s.remove();
+    setTimeout(() => s.remove(), 1500);
+    document.body.append(s);
+  }
+  beep(660 + Math.random() * 300, 'triangle', .1, .04); buzz(8);
+}
+
 function start() {
   stopLoop();
   mode = null; cur = null;
   app.innerHTML = `<div class="home">${ambient()}<div class="wrap center"><div class="sign title"><h1>${EXHIBIT.title}</h1></div><p class="sub">${EXHIBIT.subtitle}</p><p class="sub">Choose how to explore</p>
   <div class="modes"><button class="mode" onclick="farm()"><span>🎮</span><b>Game mode</b><small>Walk the map and plant each flower</small></button><button class="mode" onclick="readView(0)"><span>📖</span><b>Read mode</b><small>See everything at once</small></button></div>
-  <div class="row5">${MEMBERS.map(m => `<div class="dance">${plant(5, m)}</div>`).join('')}</div></div>${hen()}</div>`;
+  <div class="row5">${MEMBERS.map(m => `<div class="dance" onpointerdown="pop(event,'${m.color}')">${plant(5, m)}</div>`).join('')}${[...Array(8)].map((_, i) => `<i class="glint" style="left:${6 + i * 12}%;top:${i * 37 % 70}%;animation-delay:-${(i * .4).toFixed(1)}s">✦</i>`).join('')}</div></div>${hen()}</div>`;
   window.scrollTo(0, 0);
 }
 
@@ -228,7 +253,7 @@ function readView(i) {
   mode = 'read'; cur = null; readIdx = i;
   const m = MEMBERS[i];
   app.innerHTML = `<div class="home">${ambient()}<div class="wrap">${topbar()}<div class="tabs">${MEMBERS.map((x, k) => `<button class="tab${k === i ? ' on' : ''}" onclick="readView(${k})">${x.name}</button>`).join('')}</div>
-  <div class="panel head"><div class="por"><div class="photo" style="--b:0px">Photo<img src="photos/${m.photo}" alt="${m.name}" onerror="this.remove()"></div></div><div><h2>${m.name}</h2><p>${NAMES[m.type]}</p></div><div class="bloom">${plant(5, m)}</div></div>
+  <div class="panel head"><div class="por"><div class="photo" style="--b:0px">Photo<img loading="lazy" decoding="async" src="photos/${m.photo}" alt="${m.name}" onerror="this.remove()"></div></div><div><h2>${m.name}</h2><p>${NAMES[m.type]}</p></div><div class="bloom">${plant(5, m)}</div></div>
   ${STEPS.map((s, k) => `<section class="panel card"><h3>${s.tab}</h3>${body(k, m)}</section>`).join('')}</div></div>`;
   window.scrollTo(0, 0);
 }
@@ -248,7 +273,8 @@ function farm(i) {
   const touch = isTouch();
   const help = `<div class="help panel" id="help"><b>How to play</b><p>${touch ? 'Drag the joystick to walk. Stand next to a flower plot and tap the A button.' : 'Walk with WASD or the arrow keys. Stand next to a flower plot and press E.'} A yellow arrow points to the next flower. You can also tap or click the map or minimap to walk there.</p><button class="btn" onclick="hideHelp()">Got it</button></div>`;
   app.innerHTML = `<div class="world${touch ? ' touch' : ''}"><canvas id="cv"></canvas><div class="mhud" id="mhud"></div><canvas id="mm" class="mm" width="240" height="169"></canvas><div class="joy" id="joy"><div class="knob" id="knob"></div></div><button class="act" id="act" disabled><b>A</b><small></small></button>${helpSeen ? '' : help}<div class="ov" id="ov" hidden></div></div>`;
-  cv = $('cv'); mm = $('mm'); mmx = mm.getContext('2d');
+  cv = $('cv'); mm = $('mm'); mmx = mm.getContext('2d', { alpha: false });
+  fxq = isTouch() ? .7 : 1; lowFx = false; errOnce = false; shk = 0; lastNear = -1; lastTarget = null;
   sizeCanvas();
   bindWorld();
   updateHud();
@@ -262,8 +288,11 @@ function sizeCanvas() {
   Z = innerWidth < 1000 ? 2 : 3;
   cv.width = Math.ceil(innerWidth / Z);
   cv.height = Math.ceil(innerHeight / Z);
-  ctx = cv.getContext('2d');
+  ctx = cv.getContext('2d', { alpha: false });
   ctx.imageSmoothingEnabled = false;
+  const vw = cv.width, vh = cv.height;
+  sunG = ctx.createRadialGradient(vw * .9, -vh * .05, 4, vw * .9, -vh * .05, Math.max(vw, vh) * .85);
+  sunG.addColorStop(0, 'rgba(255,248,190,.55)'); sunG.addColorStop(.4, 'rgba(255,240,170,.18)'); sunG.addColorStop(1, 'rgba(255,240,170,0)');
 }
 
 function resetKnob() { const k = $('knob'); if (k) k.style.transform = 'translate(-50%,-50%)'; jv = { x: 0, y: 0 }; }
@@ -282,6 +311,7 @@ function bindWorld() {
   joy.onpointerdown = e => { jid = e.pointerId; joy.setPointerCapture(jid); upd(e); };
   joy.onpointermove = e => { if (e.pointerId === jid) upd(e); };
   joy.onpointerup = joy.onpointercancel = e => { if (e.pointerId === jid) { jid = null; resetKnob(); } };
+  joy.onlostpointercapture = () => { jid = null; resetKnob(); };
   $('act').onclick = () => { if (near >= 0 && !paused) openPlot(near); };
   mm.onpointerdown = e => {
     if (paused) return;
@@ -325,6 +355,7 @@ function openPlot(i) {
   view();
   ov.scrollTop = 0;
   beep(523);
+  buzz(12);
 }
 
 function closeOv() {
@@ -334,6 +365,7 @@ function closeOv() {
   cur = null; paused = false; target = null;
   if (i !== null && prog[i] > ovProg) {
     grew[i] = time;
+    shk = prog[i] === 5 ? 1 : .5;
     burst(PLOTS[i].x, PLOTS[i].y - 30, [MEMBERS[i].color, '#ffd23f', '#fff'], prog[i] === 5 ? 60 : 36);
     ring(PLOTS[i].x, PLOTS[i].y, MEMBERS[i].color);
     setTimeout(() => ring(PLOTS[i].x, PLOTS[i].y, '#fff'), 160);
@@ -363,7 +395,7 @@ function view() {
   const scene = `<div class="scene" style="${sky(pd)}"><div class="sun"></div>${d === 5 ? `<div class="aura" style="--c:${m.color}"></div>` : ''}${ambient()}<div class="fence"></div><div class="ground">${tufts}</div>${hen()}<div class="farmer">${sprite(FARMER, 4)}</div>${plant(d, m, 'pl')}${d >= 3 ? '<span class="bf" style="left:18%;top:45%">🦋</span><span class="bf" style="left:72%;top:30%;animation-delay:-2s">🦋</span>' : ''}${d === 5 ? '<span class="twk" style="left:38%;top:20%">✨</span><span class="twk" style="left:60%;top:14%;animation-delay:-.6s">✨</span><span class="twk" style="left:50%;top:34%;animation-delay:-1s">✨</span>' : ''}<div class="fx"></div></div>`;
   const tabs = STEPS.map((s, i) => `<button class="tab${i === tab && d ? ' on' : ''}" ${i >= d ? 'disabled' : ''} onclick="tab=${i};view()">${i < d ? '' : '🔒 '}${s.tab}</button>`).join('');
   const say = d ? body(tab, m) : '<p>You plant the seed in the soil. Press the glowing slot below to water it and start the story!</p>';
-  const photo = `<div class="por"><div class="photo" style="--b:${(5 - d) * 2}px">Photo<img src="photos/${m.photo}" alt="${m.name}" onerror="this.remove()"></div><b>${m.name}</b><br><small>${NAMES[m.type]}</small></div>`;
+  const photo = `<div class="por"><div class="photo" style="--b:${(5 - d) * 2}px">Photo<img loading="lazy" decoding="async" src="photos/${m.photo}" alt="${m.name}" onerror="this.remove()"></div><b>${m.name}</b><br><small>${NAMES[m.type]}</small></div>`;
   const quests = `<aside class="panel quests"><h3>Quests</h3><ul>${STEPS.map((s, i) => `<li class="${i < d ? 'done' : ''}">${i < d ? '☑' : '☐'} ${s.name}</li>`).join('')}</ul></aside>`;
   let main = `<div class="tabs">${tabs}</div><div class="row"><div class="panel dlg">${photo}<div class="say">${say}</div></div>${quests}</div>`;
   if (d === 5) main += `<section class="panel slider"><h3>Now ↔ Becoming</h3><div class="two"><div id="a">${plant(0, m)}</div><div id="b" style="opacity:0">${plant(5, m)}</div></div><input type="range" min="0" max="100" value="0" aria-label="Slide from who I am now to who I want to be" oninput="slide(this.value)"><div class="lbl"><span>Now</span><span>Becoming</span></div><p id="msg">${m.basics}</p></section>`;
@@ -381,6 +413,7 @@ function care() {
   const i = prog[cur];
   if (i > 4) return;
   prog[cur]++;
+  buzz(i === 4 ? [30, 40, 60] : 18);
   tab = i;
   popNow = true;
   view();
@@ -402,15 +435,18 @@ const blocked = (x, y) => x < 14 || x > W - 14 || y < 14 || y > H - 6 || SOLIDS.
 function ring(x, y, c) { rings.push({ x, y, r: 4, l: 1, c }); }
 
 function burst(x, y, cols, n) {
+  n = fq(n);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * 6.28, v = 30 + Math.random() * 60;
-    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, l: 1, c: cols[i % cols.length], g: 1, s: 3 });
+    pushP({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, l: 1, c: cols[i % cols.length], g: 1, s: 3, k: i % 4 === 0 });
   }
 }
 
 function update(dt) {
   time += dt;
+  shk = Math.max(0, shk - dt * 3);
   if (paused) return;
+  if (target !== lastTarget) { if (target) ring(target.x, target.y, '#fff'); lastTarget = target; }
   let ix = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + jv.x, iy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0) + jv.y;
   const m = Math.hypot(ix, iy);
   if (m > .15) { target = null; if (m > 1) { ix /= m; iy /= m; } }
@@ -427,19 +463,23 @@ function update(dt) {
   PLOTS.forEach((p, i) => { const d = Math.hypot(P.x - p.x, P.y - (p.y + 8)); if (d < best) { best = d; n = i; } });
   setNear(n);
   goal = goalPlot();
+  if (n !== lastNear) { if (n >= 0) { ring(PLOTS[n].x, PLOTS[n].y, '#fff3a0'); beep(784, 'triangle', .08, .04); buzz(8); } lastNear = n; }
   if (target && target.open >= 0 && n === target.open) { const o = n; target = null; openPlot(o); return; }
-  if (P.mv) { dustT -= dt; if (dustT <= 0) { dustT = .12; parts.push({ x: P.x - P.fx * 4, y: P.y - 1, vx: -P.fx * 8, vy: -10, l: .8, c: '#d8b46a', g: 0, s: 2 }); } }
+  if (P.mv) { dustT -= dt; if (dustT <= 0) { dustT = .12; pushP({ x: P.x - P.fx * 4, y: P.y - 1, vx: -P.fx * 8, vy: -10, l: .8, c: onPath(P.x, P.y) ? '#d8b46a' : '#b6ec6a', g: 0, s: 2 }); } }
   hens.forEach(h => {
     h.t -= dt;
     if (h.t <= 0) { h.t = 1 + Math.random() * 2; if (Math.random() < .4) { h.vx = h.vy = 0; } else { const a = Math.random() * 6.28; h.vx = Math.cos(a) * 14; h.vy = Math.sin(a) * 14; } }
     const nx = h.x + h.vx * dt, ny = h.y + h.vy * dt;
     if (!blocked(nx, ny)) { h.x = nx; h.y = ny; } else { h.vx = -h.vx; h.vy = -h.vy; }
     if (h.vx) h.f = h.vx > 0 ? 1 : -1;
+    if (Math.hypot(P.x - h.x, P.y - h.y) < 22 && Math.random() < dt * 2) pushP({ x: h.x, y: h.y - 16, vx: (Math.random() - .5) * 6, vy: -18, l: 1, c: '#ff6f91', g: 0, s: 3, k: true });
   });
   if (time < fwUntil && Math.random() < dt * 3) burst(camx + 40 + Math.random() * (cv.width - 80), camy + 30 + Math.random() * 120, ['#ff6f91', '#ffd23f', '#4aa8e0', '#fff', '#7bdc5a'], 24);
   PLOTS.forEach((p, i) => {
-    if (prog[i] === 5 && Math.random() < dt * 2.5) parts.push({ x: p.x + Math.random() * 44 - 22, y: p.y - 24 + Math.random() * 10, vx: (Math.random() - .5) * 8, vy: -14 - Math.random() * 10, l: 1.2, c: Math.random() < .5 ? MEMBERS[i].color : '#fff3a0', g: 0, s: 2 });
-    else if (near === i && prog[i] < 5 && Math.random() < dt * 4) parts.push({ x: p.x + Math.random() * 50 - 25, y: p.y + 8, vx: 0, vy: -16 - Math.random() * 8, l: .9, c: '#fff3a0', g: 0, s: 2 });
+    if (prog[i] === 5) {
+      if (Math.random() < dt * 2.5 * fxq) pushP({ x: p.x + Math.random() * 44 - 22, y: p.y - 24 + Math.random() * 10, vx: (Math.random() - .5) * 8, vy: -14 - Math.random() * 10, l: 1.2, c: Math.random() < .5 ? MEMBERS[i].color : '#fff3a0', g: 0, s: 2, k: true });
+      if (Math.random() < dt * .9 * fxq) pushP({ x: p.x + Math.random() * 30 - 15, y: p.y - 40, vx: 12 + Math.random() * 8, vy: 6, l: 2.2, c: MEMBERS[i].color, g: .12, s: 3 });
+    } else if (near === i && Math.random() < dt * 4) pushP({ x: p.x + Math.random() * 50 - 25, y: p.y + 8, vx: 0, vy: -16 - Math.random() * 8, l: .9, c: '#fff3a0', g: 0, s: 2, k: true });
   });
   for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.r += 70 * dt; r.l -= dt * 1.3; if (r.l <= 0) rings.splice(i, 1); }
   for (let i = parts.length - 1; i >= 0; i--) {
@@ -493,7 +533,7 @@ function drawPlot(i) {
   ctx.fillStyle = 'rgba(0,0,0,.2)';
   for (let k = 0; k < 4; k++) ctx.fillRect(p.x - 32, p.y - 10 + k * 7, 64, 2);
   if (near === i) { const pu = .5 + .5 * Math.sin(time * 5); ctx.globalAlpha = .22 + .2 * pu; ctx.fillStyle = '#fff3a0'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 2, 46 + pu * 4, 26 + pu * 2, 0, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1; }
-  if (s === 5) { const g = ctx.createRadialGradient(p.x, p.y - 30, 2, p.x, p.y - 30, 48); g.addColorStop(0, m.color + '88'); g.addColorStop(1, m.color + '00'); ctx.fillStyle = g; ctx.fillRect(p.x - 50, p.y - 80, 100, 100); }
+  if (s === 5) { const g = glowG[i] || (glowG[i] = (() => { const q = ctx.createRadialGradient(0, 0, 2, 0, 0, 48); q.addColorStop(0, m.color + '88'); q.addColorStop(1, m.color + '00'); return q; })()); ctx.save(); ctx.translate(p.x, p.y - 30); ctx.fillStyle = g; ctx.fillRect(-50, -50, 100, 100); ctx.restore(); }
   plantC(p.x, p.y - 6, s, m, i);
   ctx.font = '8px "Pixelify Sans",monospace';
   ctx.textAlign = 'center';
@@ -531,7 +571,9 @@ function drawPond() {
   ctx.fillStyle = '#8fd3ff';
   for (let k = 0; k < 5; k++) ctx.fillRect(x + 14 + k * 24 + Math.sin(time * 2 + k) * 4, y + 14 + k % 3 * 20, 10, 2);
   ctx.fillStyle = '#5cc24f'; ctx.fillRect(x + 100, y + 50, 10, 8); ctx.fillRect(x + 30, y + 24, 8, 6);
-  for (let k = 0; k < 2; k++) { const ph = (time * .5 + k * .5) % 1; ctx.globalAlpha = (1 - ph) * .6; ctx.strokeStyle = '#d6f0ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x + 70 + (k ? 25 : -20), y + 42 + (k ? 8 : -6), ph * 22, ph * 9, 0, 0, 6.28); ctx.stroke(); }
+  for (let k = 0; k < 2; k++) { const ph = Math.max(0, (time * .5 + k * .5) % 1); ctx.globalAlpha = (1 - ph) * .6; ctx.strokeStyle = '#d6f0ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x + 70 + (k ? 25 : -20), y + 42 + (k ? 8 : -6), ph * 22, ph * 9, 0, 0, 6.28); ctx.stroke(); }
+  ctx.fillStyle = '#fff';
+  for (let k = 0; k < 4; k++) { ctx.globalAlpha = Math.max(0, Math.sin(time * 3 + k * 1.7)) * .8; ctx.fillRect(x + 16 + (k * 37) % 110, y + 12 + (k * 23) % 54, 3, 2); }
   ctx.globalAlpha = 1;
 }
 
@@ -558,30 +600,46 @@ function drawGuide() {
   ctx.restore();
 }
 
+function buildBG() {
+  bgc = document.createElement('canvas'); bgc.width = W; bgc.height = H;
+  const g = bgc.getContext('2d');
+  for (let ty = 0; ty < H / 16; ty++) for (let tx = 0; tx < W / 16; tx++) {
+    const h = (tx * 73 + ty * 151) % 11, px = tx * 16, py = ty * 16;
+    g.fillStyle = (tx + ty) & 1 ? '#82c648' : '#7abe40'; g.fillRect(px, py, 16, 16);
+    if (h === 0) { g.fillStyle = '#a3e060'; g.fillRect(px + 4, py + 8, 2, 2); g.fillRect(px + 6, py + 6, 2, 2); g.fillRect(px + 8, py + 8, 2, 2); }
+    if (h === 1 && (tx + ty) % 3 === 0) { g.fillStyle = FL[(tx + ty) % 4]; g.fillRect(px + 5, py + 5, 3, 3); g.fillStyle = '#ffe14d'; g.fillRect(px + 6, py + 6, 1, 1); }
+  }
+  PATHS.forEach(p => { g.fillStyle = '#c9a35c'; g.fillRect(p.x - 2, p.y - 2, p.w + 4, p.h + 4); g.fillStyle = '#d8b46a'; g.fillRect(p.x, p.y, p.w, p.h); });
+  g.fillStyle = '#7a4a1e';
+  g.fillRect(0, 0, W, 8); g.fillRect(0, H - 8, W, 8); g.fillRect(0, 0, 8, H); g.fillRect(W - 8, 0, 8, H);
+  g.fillStyle = '#b5772f';
+  for (let k = 0; k < W; k += 24) { g.fillRect(k, 0, 6, 12); g.fillRect(k, H - 12, 6, 12); }
+  for (let k = 0; k < H; k += 24) { g.fillRect(0, k, 12, 6); g.fillRect(W - 12, k, 12, 6); }
+  g.fillStyle = 'rgba(255,240,180,.12)'; g.fillRect(0, 0, W, H);   // warm sunny tint, baked once
+}
+
 function draw() {
   const vw = cv.width, vh = cv.height;
   camx = Math.round(Math.max(0, Math.min(Math.max(0, W - vw), P.x - vw / 2)));
   camy = Math.round(Math.max(0, Math.min(Math.max(0, H - vh), P.y - vh / 2)));
+  if (!bgc) buildBG();
+  const sx = shk > 0 ? Math.round((Math.random() * 2 - 1) * shk * 4) : 0, sy = shk > 0 ? Math.round((Math.random() * 2 - 1) * shk * 4) : 0;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, vw, vh);
-  ctx.translate(-camx, -camy);
-  const t0x = camx >> 4, t0y = camy >> 4;
-  for (let ty = t0y; ty <= t0y + (vh >> 4) + 1; ty++) for (let tx = t0x; tx <= t0x + (vw >> 4) + 1; tx++) {
-    const h = (tx * 73 + ty * 151) % 11, px = tx * 16, py = ty * 16;
-    ctx.fillStyle = (tx + ty) & 1 ? '#82c648' : '#7abe40'; ctx.fillRect(px, py, 16, 16);
-    if (h === 0) { ctx.fillStyle = '#a3e060'; ctx.fillRect(px + 4, py + 8, 2, 2); ctx.fillRect(px + 6, py + 6, 2, 2); ctx.fillRect(px + 8, py + 8, 2, 2); }
-    if (h === 1 && (tx + ty) % 3 === 0) { ctx.fillStyle = FL[(tx + ty) % 4]; ctx.fillRect(px + 5, py + 5, 3, 3); ctx.fillStyle = '#ffe14d'; ctx.fillRect(px + 6, py + 6, 1, 1); }
-  }
-  PATHS.forEach(p => { ctx.fillStyle = '#c9a35c'; ctx.fillRect(p.x - 2, p.y - 2, p.w + 4, p.h + 4); ctx.fillStyle = '#d8b46a'; ctx.fillRect(p.x, p.y, p.w, p.h); });
+  ctx.fillStyle = '#7abe40'; ctx.fillRect(0, 0, vw, vh);
+  ctx.translate(-camx + sx, -camy + sy);
+  const dw = Math.min(vw, W - camx), dh = Math.min(vh, H - camy);
+  ctx.drawImage(bgc, camx, camy, dw, dh, camx, camy, dw, dh);   // static ground is pre-rendered once
   drawPond();
-  ctx.fillStyle = '#7a4a1e';
-  ctx.fillRect(0, 0, W, 8); ctx.fillRect(0, H - 8, W, 8); ctx.fillRect(0, 0, 8, H); ctx.fillRect(W - 8, 0, 8, H);
-  ctx.fillStyle = '#b5772f';
-  for (let k = 0; k < W; k += 24) { ctx.fillRect(k, 0, 6, 12); ctx.fillRect(k, H - 12, 6, 12); }
-  for (let k = 0; k < H; k += 24) { ctx.fillRect(0, k, 12, 6); ctx.fillRect(W - 12, k, 12, 6); }
-  const ents = [{ y: HOUSE.y + HOUSE.h, f: drawHouse }];
-  TREES.forEach(t => ents.push({ y: t[1], f: () => { ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(t[0] - 12, t[1] - 3, 24, 5); spr(TREE, t[0] - 16, t[1] - 33, 3); } }));
-  PLOTS.forEach((p, i) => ents.push({ y: p.y + 16, f: () => drawPlot(i) }));
+  const ents = [];
+  if (HOUSE.x + HOUSE.w > camx && HOUSE.x < camx + vw && HOUSE.y + HOUSE.h > camy - 20 && HOUSE.y < camy + vh) ents.push({ y: HOUSE.y + HOUSE.h, f: drawHouse });
+  TREES.forEach(t => {
+    if (t[0] < camx - 24 || t[0] > camx + vw + 24 || t[1] < camy || t[1] > camy + vh + 40) return;
+    ents.push({ y: t[1], f: () => { ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(t[0] - 12, t[1] - 3, 24, 5); spr(TREE, t[0] - 16, t[1] - 33, 3); } });
+  });
+  PLOTS.forEach((p, i) => {
+    if (p.x < camx - 60 || p.x > camx + vw + 60 || p.y < camy - 80 || p.y > camy + vh + 60) return;
+    ents.push({ y: p.y + 16, f: () => drawPlot(i) });
+  });
   hens.forEach(h => ents.push({ y: h.y, f: () => spr(HEN, h.x - 8, h.y - 14, 2, '#000', h.f < 0) }));
   ents.push({
     y: P.y, f: () => {
@@ -592,10 +650,23 @@ function draw() {
   });
   ents.sort((a, b) => a.y - b.y).forEach(e => e.f());
   if (target) { const r = 4 + Math.abs(Math.sin(time * 6)) * 3; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(target.x - r, target.y - r, r * 2, r * 2); }
-  rings.forEach(r => { ctx.globalAlpha = Math.max(0, r.l) * .8; ctx.strokeStyle = r.c; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(r.x, r.y + 6, r.r, r.r * .45, 0, 0, 6.28); ctx.stroke(); });
-  parts.forEach(p => { ctx.globalAlpha = Math.max(0, p.l); ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, p.s, p.s); });
-  flies.forEach(f => {
+  rings.forEach(r => { ctx.globalAlpha = Math.max(0, r.l) * .8; ctx.strokeStyle = r.c; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(r.x, r.y + 6, Math.max(0, r.r), Math.max(0, r.r * .45), 0, 0, 6.28); ctx.stroke(); });
+  parts.forEach(p => {
+    ctx.globalAlpha = Math.max(0, p.l); ctx.fillStyle = p.c;
+    if (p.k) { ctx.fillRect(p.x - 1, p.y, 3, 1); ctx.fillRect(p.x, p.y - 1, 1, 3); }   // little 4-point sparkle
+    else ctx.fillRect(p.x, p.y, p.s, p.s);
+  });
+  bflies.forEach(b => {
+    const x = b.x + Math.sin(time * .5 + b.a) * 70 + Math.cos(time * .31 + b.a * 2) * 40, y = b.y + Math.sin(time * .7 + b.a * 1.3) * 40 + Math.cos(time * .4 + b.a) * 25;
+    if (x < camx - 10 || x > camx + vw + 10 || y < camy - 10 || y > camy + vh + 10) return;
+    const f = Math.floor(time * 10 + b.a * 3) % 2;
+    ctx.globalAlpha = 1; ctx.fillStyle = b.c;
+    ctx.fillRect(x - 4, y - (f ? 3 : 0), 3, 3 + (f ? 0 : 2)); ctx.fillRect(x + 1, y - (f ? 3 : 0), 3, 3 + (f ? 0 : 2));
+    ctx.fillStyle = '#3b210c'; ctx.fillRect(x, y - 1, 1, 4);
+  });
+  if (!lowFx) flies.forEach(f => {
     const x = f.x + Math.sin(time * .6 + f.p) * 14, y = f.y + Math.cos(time * .8 + f.p * 1.3) * 10;
+    if (x < camx - 10 || x > camx + vw + 10 || y < camy - 10 || y > camy + vh + 10) return;
     const a = .35 + .5 * Math.max(0, Math.sin(time * 2 + f.p));
     ctx.fillStyle = '#fffbd0'; ctx.globalAlpha = a * .3; ctx.fillRect(x - 3, y - 3, 7, 7); ctx.globalAlpha = a; ctx.fillRect(x - 1, y - 1, 3, 3);
   });
@@ -603,19 +674,27 @@ function draw() {
   drawGuide();
   ctx.globalAlpha = 1;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = 'rgba(255,240,180,.12)'; ctx.fillRect(0, 0, vw, vh);
-  const sg = ctx.createRadialGradient(vw * .9, -vh * .05, 4, vw * .9, -vh * .05, Math.max(vw, vh) * .85);
-  sg.addColorStop(0, 'rgba(255,248,190,.55)'); sg.addColorStop(.4, 'rgba(255,240,170,.18)'); sg.addColorStop(1, 'rgba(255,240,170,0)');
-  ctx.fillStyle = sg; ctx.fillRect(0, 0, vw, vh);
-  for (let k = 0; k < 3; k++) {
-    const x0 = vw * (.35 + k * .22) + Math.sin(time * .3 + k * 2) * 12;
-    ctx.globalAlpha = .07 + .03 * Math.sin(time * .6 + k); ctx.fillStyle = '#fffbe0';
-    ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0 + 26, 0); ctx.lineTo(x0 - vh * .45 + 26, vh); ctx.lineTo(x0 - vh * .45 - 10, vh); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = sunG; ctx.fillRect(0, 0, vw, vh);
+  if (!lowFx) {
+    for (let k = 0; k < 3; k++) {                                   // sun shafts
+      const x0 = vw * (.35 + k * .22) + Math.sin(time * .3 + k * 2) * 12;
+      ctx.globalAlpha = .07 + .03 * Math.sin(time * .6 + k); ctx.fillStyle = '#fffbe0';
+      ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0 + 26, 0); ctx.lineTo(x0 - vh * .45 + 26, vh); ctx.lineTo(x0 - vh * .45 - 10, vh); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(40,80,40,.07)';       // drifting cloud shadows
+    for (let k = 0; k < 3; k++) {
+      const cx = ((time * 7 * (1 + k * .4) + k * vw * .5) % (vw + 260)) - 130;
+      ctx.beginPath(); ctx.ellipse(cx, vh * (.2 + k * .3), 90 + k * 20, 34 + k * 8, 0, 0, 6.28); ctx.fill();
+    }
+  }
+  if (time < fwUntil) {                                              // rainbow when the whole garden has bloomed
+    const ra = Math.max(0, Math.min(1, (fwUntil - time) / 2, (time - (fwUntil - 9)) / 1.5)) * .45, R = Math.min(vw * .6, vh * .7);
+    ['#ff5a5a', '#ffa63d', '#ffe14d', '#6dd04a', '#4aa8e0', '#9b6bff'].forEach((c, k) => { ctx.globalAlpha = ra; ctx.strokeStyle = c; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(vw / 2, vh * 1.02, R - k * 5, Math.PI, 0); ctx.stroke(); });
   }
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#e8a23c';
   leaves.forEach(l => ctx.fillRect(l.x, l.y, 2, 2));
-  drawMM();
+  if (time - mmT > .066) { mmT = time; drawMM(); }                  // minimap at ~15fps
 }
 
 function drawMM() {
@@ -647,13 +726,18 @@ function drawMM() {
 
 function loop(ts) {
   if (!running) return;
-  const dt = Math.min(.05, (ts - last) / 1000 || 0);
+  raf = requestAnimationFrame(loop);              // schedule first: an exception can never kill the loop
+  const raw = (ts - last) / 1000;
   last = ts;
-  update(dt);
-  draw();
-  raf = requestAnimationFrame(loop);
+  const dt = Math.max(0, Math.min(.05, raw || 0)); // never negative (phones can report an earlier timestamp)
+  try {
+    update(dt);
+    if (!paused) draw();                           // skip drawing while an overlay hides the map
+  } catch (e) { if (!errOnce) { errOnce = true; console.error(e); } }
+  if (raw > .026) slow++; else slow = Math.max(0, slow - 1);
+  if (slow > 90) lowFx = true;                     // slow device: automatically use lighter effects
 }
-function startLoop() { stopLoop(); running = true; last = performance.now(); raf = requestAnimationFrame(loop); }
+function startLoop() { stopLoop(); running = true; last = performance.now(); slow = 0; raf = requestAnimationFrame(loop); }
 function stopLoop() { running = false; cancelAnimationFrame(raf); }
 
 document.addEventListener('keydown', e => {
@@ -668,6 +752,14 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'e' || e.key === 'E' || e.key === ' ' || e.key === 'Enter') && near >= 0) { e.preventDefault(); openPlot(near); }
 });
 document.addEventListener('keyup', e => { if (KM[e.key]) keys[KM[e.key]] = false; });
-window.addEventListener('resize', () => { if (mode === 'game' && cv && document.body.contains(cv)) sizeCanvas(); });
+let rsz = 0;
+const onResize = () => { clearTimeout(rsz); rsz = setTimeout(() => { if (mode === 'game' && cv && document.body.contains(cv)) sizeCanvas(); }, 120); };
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', onResize);
+document.addEventListener('visibilitychange', () => {
+  if (mode !== 'game' || !cv || !document.body.contains(cv)) return;
+  if (document.hidden) stopLoop(); else startLoop();
+  if (ac) { try { document.hidden ? ac.suspend() : ac.resume(); } catch (e) {} }
+});
 
 start();

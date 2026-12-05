@@ -65,7 +65,7 @@ h1{margin:0;font-size:clamp(1.8rem,6vw,3rem);font-weight:600}
 @keyframes sway{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}
 .farmer{position:absolute;left:calc(50% - 130px);bottom:44px;z-index:3;animation:idle .9s steps(2) infinite alternate}
 @keyframes idle{to{transform:translateY(-3px)}}
-.farmer.act{animation:act .8s}
+.farmer.doing{animation:act .8s}
 @keyframes act{40%{transform:translate(44px,-6px)}100%{transform:translate(0)}}
 .swing{position:absolute;left:calc(50% - 80px);bottom:120px;font-size:34px;z-index:5;transform-origin:0 100%;animation:swing .8s forwards}
 @keyframes swing{0%{transform:rotate(-60deg);opacity:0}30%{opacity:1}60%{transform:rotate(40deg)}100%{transform:rotate(40deg);opacity:0}}
@@ -264,3 +264,33 @@ body{font-size:16px}
 .ring.ring2{border-color:var(--c,#fff);animation-delay:.18s;animation-fill-mode:both}
 .aura{position:absolute;left:50%;bottom:30px;width:220px;height:220px;border-radius:50%;z-index:1;background:radial-gradient(circle,var(--c) 0,transparent 68%);pointer-events:none;animation:aura 2.4s ease-in-out infinite alternate}
 @keyframes aura{from{transform:translateX(-50%) scale(.85);opacity:.3}to{transform:translateX(-50%) scale(1.1);opacity:.6}}
+
+/* ===== mobile performance & feel ===== */
+html,body{overscroll-behavior:none}
+.world{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ov{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.scene{contain:paint}
+.knob{will-change:transform}
+.dance{cursor:pointer;-webkit-user-select:none;user-select:none}
+@media(hover:none){.mode:hover{filter:none}}
+/* animate with transforms (GPU) instead of left/top (layout) */
+@keyframes drift{from{transform:translateX(-120px)}to{transform:translateX(100vw)}}
+@keyframes fly{from{transform:translateX(0)}to{transform:translateX(calc(100vw + 60px))}}
+.cloud{left:0}
+.bird{left:0}
+/* ===== extra effects ===== */
+.flyby{top:calc(35% + var(--by) * .25);font-size:22px!important;animation:flyby 3s ease-in-out forwards}
+@keyframes flyby{0%{transform:translate(-30px,0) scale(.6);opacity:0}20%{opacity:1}50%{transform:translate(40px,-24px) scale(1)}100%{transform:translate(calc(var(--r) * 4),-70px) scale(.8);opacity:0}}
+.rainbow{position:absolute;left:50%;bottom:30px;width:min(120%,520px);aspect-ratio:2/1;transform:translateX(-50%);z-index:1;pointer-events:none;border-radius:50% 50% 0 0/100% 100% 0 0;opacity:0;background:radial-gradient(circle at 50% 100%,transparent 52%,#ff5a5a 53% 57%,#ffa63d 57% 61%,#ffe14d 61% 65%,#6dd04a 65% 69%,#4aa8e0 69% 73%,#9b6bff 73% 77%,transparent 78%);animation:rainbow 4.5s ease-in-out forwards}
+@keyframes rainbow{0%{opacity:0;transform:translateX(-50%) scale(.7)}25%,70%{opacity:.8;transform:translateX(-50%) scale(1)}100%{opacity:0;transform:translateX(-50%) scale(1.05)}}
+.sign.title{position:relative;overflow:hidden}
+.sign.title::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.4),transparent);transform:skewX(-20deg);animation:shine 4.5s ease-in-out infinite;pointer-events:none}
+@keyframes shine{0%,55%{left:-60%}100%{left:130%}}
+.sign.title h1{animation:tglow 3s ease-in-out infinite alternate}
+@keyframes tglow{from{text-shadow:3px 3px 0 var(--edge)}to{text-shadow:3px 3px 0 var(--edge),0 0 14px rgba(255,236,150,.9)}}
+.row5{position:relative}
+.glint{position:absolute;color:#fff3a0;text-shadow:0 0 6px #ffe14d;font-style:normal;font-size:16px;pointer-events:none;animation:twk 2s infinite}
+.pop{position:fixed;z-index:90;pointer-events:none;font-size:18px;transform:translate(-50%,-50%);animation:pop 1s ease-out forwards}
+@keyframes pop{to{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.5);opacity:0}}
+.slot:not(:disabled):active,.mode:active{transform:scale(.95)}
+@media(max-width:600px){.toast{font-size:1rem;padding:6px 12px;top:22%}}

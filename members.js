@@ -1,4 +1,4 @@
-const EXHIBIT = { title: "Growing Into Me", subtitle: "Tend each flower to discover who we are now and who we want to be." };
+const EXHIBIT = { title: "Our Garden", subtitle: "Tend each flower to discover who we are now and who we want to be." };
 
 const MEMBERS = [
   { name: "Christine", type: "carnation", color: "#e63950", photo: "member1.jpg",
