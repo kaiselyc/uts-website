@@ -253,7 +253,7 @@ function readView(i) {
   mode = 'read'; cur = null; readIdx = i;
   const m = MEMBERS[i];
   app.innerHTML = `<div class="home">${ambient()}<div class="wrap">${topbar()}<div class="tabs">${MEMBERS.map((x, k) => `<button class="tab${k === i ? ' on' : ''}" onclick="readView(${k})">${x.name}</button>`).join('')}</div>
-  <div class="panel head"><div class="por"><div class="photo" style="--b:0px">Photo<img loading="lazy" decoding="async" src="photos/${m.photo}" alt="${m.name}" onerror="this.remove()"></div></div><div><h2>${m.name}</h2><p>${NAMES[m.type]}</p></div><div class="bloom">${plant(5, m)}</div></div>
+  <div class="panel head"><div class="por"><div class="photo" style="--b:0px">Photo<img loading="lazy" decoding="async" src="${m.photo}" alt="${m.name}" onerror="this.remove()"></div></div><div><h2>${m.name}</h2><p>${NAMES[m.type]}</p></div><div class="bloom">${plant(5, m)}</div></div>
   ${STEPS.map((s, k) => `<section class="panel card"><h3>${s.tab}</h3>${body(k, m)}</section>`).join('')}</div></div>`;
   window.scrollTo(0, 0);
 }
@@ -395,7 +395,7 @@ function view() {
   const scene = `<div class="scene" style="${sky(pd)}"><div class="sun"></div>${d === 5 ? `<div class="aura" style="--c:${m.color}"></div>` : ''}${ambient()}<div class="fence"></div><div class="ground">${tufts}</div>${hen()}<div class="farmer">${sprite(FARMER, 4)}</div>${plant(d, m, 'pl')}${d >= 3 ? '<span class="bf" style="left:18%;top:45%">🦋</span><span class="bf" style="left:72%;top:30%;animation-delay:-2s">🦋</span>' : ''}${d === 5 ? '<span class="twk" style="left:38%;top:20%">✨</span><span class="twk" style="left:60%;top:14%;animation-delay:-.6s">✨</span><span class="twk" style="left:50%;top:34%;animation-delay:-1s">✨</span>' : ''}<div class="fx"></div></div>`;
   const tabs = STEPS.map((s, i) => `<button class="tab${i === tab && d ? ' on' : ''}" ${i >= d ? 'disabled' : ''} onclick="tab=${i};view()">${i < d ? '' : '🔒 '}${s.tab}</button>`).join('');
   const say = d ? body(tab, m) : '<p>You plant the seed in the soil. Press the glowing slot below to water it and start the story!</p>';
-  const photo = `<div class="por"><div class="photo" style="--b:${(5 - d) * 2}px">Photo<img loading="lazy" decoding="async" src="photos/${m.photo}" alt="${m.name}" onerror="this.remove()"></div><b>${m.name}</b><br><small>${NAMES[m.type]}</small></div>`;
+  const photo = `<div class="por"><div class="photo" style="--b:${(5 - d) * 2}px">Photo<img loading="lazy" decoding="async" src="${m.photo}" alt="${m.name}" onerror="this.remove()"></div><b>${m.name}</b><br><small>${NAMES[m.type]}</small></div>`;
   const quests = `<aside class="panel quests"><h3>Quests</h3><ul>${STEPS.map((s, i) => `<li class="${i < d ? 'done' : ''}">${i < d ? '☑' : '☐'} ${s.name}</li>`).join('')}</ul></aside>`;
   let main = `<div class="tabs">${tabs}</div><div class="row"><div class="panel dlg">${photo}<div class="say">${say}</div></div>${quests}</div>`;
   if (d === 5) main += `<section class="panel slider"><h3>Now ↔ Becoming</h3><div class="two"><div id="a">${plant(0, m)}</div><div id="b" style="opacity:0">${plant(5, m)}</div></div><input type="range" min="0" max="100" value="0" aria-label="Slide from who I am now to who I want to be" oninput="slide(this.value)"><div class="lbl"><span>Now</span><span>Becoming</span></div><p id="msg">${m.basics}</p></section>`;
@@ -452,7 +452,7 @@ function update(dt) {
   if (m > .15) { target = null; if (m > 1) { ix /= m; iy /= m; } }
   else if (target) { const dx = target.x - P.x, dy = target.y - P.y, d = Math.hypot(dx, dy); if (d < 3) target = null; else { ix = dx / d; iy = dy / d; } }
   if (!target && m <= .15) { ix = 0; iy = 0; }
-  const spd = 72, ox = P.x, oy = P.y;
+  const spd = 200, ox = P.x, oy = P.y;
   if (!blocked(P.x + ix * spd * dt, P.y)) P.x += ix * spd * dt;
   if (!blocked(P.x, P.y + iy * spd * dt)) P.y += iy * spd * dt;
   const moved = Math.hypot(P.x - ox, P.y - oy);
